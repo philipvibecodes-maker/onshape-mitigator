@@ -131,6 +131,26 @@ test("tooltips are immediate, bounded, and removed with replaced menus", async (
   await expect(tooltip).toHaveText("Extrude (shift+e)");
 });
 
+test("shortcut tooltips survive page overlay cleanup when entering a sketch", async ({
+  page,
+}) => {
+  await openFixture(page, "Part Studio");
+  const tooltip = page.locator("#mitigator-tooltip");
+  await page.locator('[icon="extrude-button"]').hover();
+  await expect(tooltip).toHaveText("Extrude");
+
+  await page.evaluate(() => {
+    (window as any).emitMode("Sketch");
+    document.querySelector("body > #mitigator-tooltip")?.remove();
+    document.querySelector(".os-mini-toolbar-panel")!.innerHTML =
+      '<button class="os-tool-item" icon="sketch-line-segment-button">Line</button>';
+  });
+
+  await page.locator('[icon="sketch-line-segment-button"]').hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText("Line");
+});
+
 test("menu toggles with shortcut and icon; variables shortcut ignores typing and repeat", async ({
   page,
 }) => {
