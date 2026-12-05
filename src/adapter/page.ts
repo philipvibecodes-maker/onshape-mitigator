@@ -17,7 +17,12 @@ import type {
 import { readTopologyModel } from "./topology";
 type Service = Record<string, any>;
 type Injector = { get(name: string): Service };
-type DimensionElement = { hide?: () => void; show?: () => void };
+type DimensionElement = {
+  getFeatureId?: () => string;
+  isVisibleToUser?: () => boolean;
+  hide?: () => void;
+  show?: () => void;
+};
 type DimensionViewer = {
   getUiElements?: () => Record<string, unknown>;
   addUIElement?: (element: unknown) => void;
@@ -44,7 +49,7 @@ declare global {
     btTs?: {
       graphics?: {
         dimensions?: {
-          Dimension?: new (...args: never[]) => unknown;
+          Dimension?: new (...args: never[]) => DimensionElement;
           getActiveViewer?: () => DimensionViewer | null;
         };
       };
@@ -230,21 +235,29 @@ function serializeSketchMessage(
   const typeName = messageName?.match(/(?:^|\.)G(BT[A-Za-z0-9]+)$/)?.[1];
   return typeName ? { typeName, message: fields } : fields;
 }
-function readActiveSketch(): ActiveSketchData {
+function getActiveSketchModel() {
+  const parameterList = document.querySelector(
+    '#feature-dialog[feature-type="newSketch"] os-parameter-list-view',
+  );
+  if (!parameterList) return undefined;
   try {
-    const dialog = document.querySelector(
-      '#feature-dialog[feature-type="newSketch"]',
-    );
-    const parameterList = dialog?.querySelector("os-parameter-list-view");
-    if (!parameterList) return null;
     const controller = window.angular?.element(parameterList).data?.(
       "$osParameterListViewController",
     ) as
       | { featureModel?: { featureId?: unknown; getFeature?: () => unknown } }
       | undefined;
-    const featureId = controller?.featureModel?.featureId;
+    return controller?.featureModel;
+  } catch {
+    return undefined;
+  }
+}
+
+function readActiveSketch(): ActiveSketchData {
+  try {
+    const model = getActiveSketchModel();
+    const featureId = model?.featureId;
     if (typeof featureId !== "string" || !featureId) return null;
-    const feature = controller?.featureModel?.getFeature?.();
+    const feature = model?.getFeature?.();
     if (!feature || typeof feature !== "object") return null;
     const messageName = (
       feature as { getMessageName?: () => string }
@@ -260,61 +273,115 @@ function readActiveSketch(): ActiveSketchData {
     return null;
   }
 }
-let hookedViewer: DimensionViewer | null = null;
-let originalAddUIElement: DimensionViewer["addUIElement"];
-const originalDimensionShows = new Map<DimensionElement, () => void>();
-function preventDimensionShowing(dimension: DimensionElement): void {
-  if (originalDimensionShows.has(dimension)) return;
+type HiddenSketchDimensions = {
+  viewer: DimensionViewer;
+  featureId: string;
+  originalAddUIElement: DimensionViewer["addUIElement"];
+  dimensions: Map<
+    DimensionElement,
+    { show: () => void; hide: () => void; visible: boolean }
+  >;
+};
+let hiddenSketch: HiddenSketchDimensions | undefined;
+
+function suppressDimension(
+  sketch: HiddenSketchDimensions,
+  dimension: DimensionElement,
+): boolean {
+  if (sketch.dimensions.has(dimension)) return false;
+  const featureId = dimension.getFeatureId?.();
+  if (featureId && featureId !== sketch.featureId) return false;
   const show = dimension.show;
-  if (typeof show !== "function") return;
-  originalDimensionShows.set(dimension, show);
-  dimension.show = () => {};
+  const hide = dimension.hide;
+  if (typeof show !== "function" || typeof hide !== "function") return false;
+  const visible =
+    featureId === sketch.featureId && dimension.isVisibleToUser?.() === true;
+  const native = { show, hide, visible };
+  sketch.dimensions.set(dimension, native);
+  dimension.show = () => {
+    // New dimensions can be registered before Onshape assigns their owner.
+    if (
+      dimension.getFeatureId?.() === sketch.featureId &&
+      getActiveSketchModel()?.featureId === sketch.featureId
+    ) {
+      native.visible = true;
+      if (dimension.isVisibleToUser?.()) hide.call(dimension);
+      return;
+    }
+    show.call(dimension);
+  };
+  dimension.hide = () => {
+    native.visible = false;
+    hide.call(dimension);
+  };
+  if (visible) hide.call(dimension);
+  return visible;
 }
-function restoreDimensionShows(): void {
-  for (const [dimension, show] of originalDimensionShows)
+
+function restoreSketchDimensions(
+  sketch: HiddenSketchDimensions,
+  restoreVisibility: boolean,
+): number {
+  if (sketch.originalAddUIElement)
+    sketch.viewer.addUIElement = sketch.originalAddUIElement;
+  const current = restoreVisibility
+    ? new Set(Object.values(sketch.viewer.getUiElements?.() ?? {}))
+    : undefined;
+  let changed = 0;
+  for (const [dimension, { show, hide, visible }] of sketch.dimensions) {
     dimension.show = show;
-  originalDimensionShows.clear();
+    dimension.hide = hide;
+    if (
+      visible &&
+      current?.has(dimension) &&
+      dimension.getFeatureId?.() === sketch.featureId
+    ) {
+      show.call(dimension);
+      changed++;
+    }
+  }
+  if (changed) sketch.viewer.forceRequestDraw?.();
+  return changed;
 }
-function removeDimensionCreationHook(): void {
-  if (hookedViewer && originalAddUIElement)
-    hookedViewer.addUIElement = originalAddUIElement;
-  hookedViewer = null;
-  originalAddUIElement = undefined;
-}
+
 export function setSketchDimensionsHidden(hidden: boolean): number {
+  if (!hidden && !hiddenSketch) return 0;
   const graphics = window.btTs?.graphics?.dimensions;
   const Dimension = graphics?.Dimension;
   const viewer = graphics?.getActiveViewer?.();
-  if (!Dimension || !viewer) return 0;
-  if (!hidden) {
-    removeDimensionCreationHook();
-    restoreDimensionShows();
+  const featureId = getActiveSketchModel()?.featureId;
+  if (hiddenSketch) {
+    const sameSketch =
+      hiddenSketch.viewer === viewer && hiddenSketch.featureId === featureId;
+    if (!hidden || !sameSketch || !Dimension) {
+      const sketch = hiddenSketch;
+      hiddenSketch = undefined;
+      const restored = restoreSketchDimensions(sketch, sameSketch);
+      if (!hidden) return restored;
+    }
   }
-  else if (hookedViewer !== viewer) {
-    removeDimensionCreationHook();
-    const addUIElement = viewer.addUIElement;
-    if (typeof addUIElement === "function") {
-      hookedViewer = viewer;
-      originalAddUIElement = addUIElement;
+  if (!Dimension || !viewer || typeof featureId !== "string" || !featureId) return 0;
+  if (!hiddenSketch) {
+    const originalAddUIElement = viewer.addUIElement;
+    const sketch: HiddenSketchDimensions = {
+      viewer,
+      featureId,
+      originalAddUIElement,
+      dimensions: new Map(),
+    };
+    hiddenSketch = sketch;
+    if (originalAddUIElement) {
       viewer.addUIElement = (element) => {
-        addUIElement.call(viewer, element);
-        if (element instanceof Dimension) {
-          const dimension = element as DimensionElement;
-          preventDimensionShowing(dimension);
-          dimension.hide?.call(dimension);
-        }
+        originalAddUIElement.call(viewer, element);
+        if (element instanceof Dimension && suppressDimension(sketch, element))
+          viewer.forceRequestDraw?.();
       };
     }
   }
   let changed = 0;
   for (const element of Object.values(viewer.getUiElements?.() ?? {})) {
-    if (!(element instanceof Dimension)) continue;
-    const dimension = element as DimensionElement;
-    if (hidden) preventDimensionShowing(dimension);
-    const update = hidden ? dimension.hide : dimension.show;
-    if (typeof update !== "function") continue;
-    update.call(dimension);
-    changed++;
+    if (element instanceof Dimension && suppressDimension(hiddenSketch, element))
+      changed++;
   }
   if (changed) viewer.forceRequestDraw?.();
   return changed;

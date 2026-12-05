@@ -166,29 +166,40 @@ test("native sketch menu hides dimensions, persists the choice, and handles new 
     exact: true,
   });
   const hideDimensionsLabel = page.locator("#mitigator-hide-dimensions");
+  const firstSketchDimensions = page.locator(
+    ".sketch-dimension:not(#second-sketch-dimension)",
+  );
+  const secondSketchDimension = page.locator("#second-sketch-dimension");
   await expect(hideDimensionsLabel).toBeVisible();
   await expect(page.locator("#show-constraints").locator("..").locator(":scope + div")).toHaveAttribute(
     "id",
     "mitigator-sketch-dimensions",
   );
   await expect(hideDimensions).not.toBeChecked();
+  await expect(secondSketchDimension).toBeHidden();
   await hideDimensionsLabel.click();
-  await expect(page.locator(".sketch-dimension").first()).toBeHidden();
-  await expect(page.locator(".sketch-dimension").last()).toBeHidden();
+  await expect(firstSketchDimensions.first()).toBeHidden();
+  await expect(firstSketchDimensions.last()).toBeHidden();
   expect(await page.evaluate(() => (window as any).addDimension())).toBe(true);
   expect(await page.evaluate(() => (window as any).showDimensions())).toBe(
     false,
   );
-  await expect(page.locator(".sketch-dimension").last()).toBeHidden();
+  await expect(firstSketchDimensions.last()).toBeHidden();
   await page.reload();
-  await expect(page.locator(".sketch-dimension").first()).toBeHidden();
-  await expect(page.locator(".sketch-dimension").last()).toBeHidden();
+  await expect(firstSketchDimensions.first()).toBeHidden();
+  await expect(firstSketchDimensions.last()).toBeHidden();
   await expect(hideDimensions).toBeChecked();
   await page.keyboard.press("Alt+Shift+d");
   await expect(hideDimensions).not.toBeChecked();
-  await expect(page.locator(".sketch-dimension").first()).toBeVisible();
+  await expect(firstSketchDimensions.first()).toBeVisible();
+  await expect(secondSketchDimension).toBeHidden();
   await page.keyboard.press("Alt+Shift+d");
   await expect(hideDimensions).toBeChecked();
+  await page.evaluate(() => (window as any).editSecondSketch());
+  await expect(secondSketchDimension).toBeHidden();
+  await page.keyboard.press("Alt+Shift+d");
+  await expect(secondSketchDimension).toBeVisible();
+  await expect(firstSketchDimensions.first()).toBeHidden();
   await page.evaluate(() => (window as any).emitMode("Assembly"));
   await expect(hideDimensions).toHaveCount(0);
 });
