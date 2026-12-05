@@ -84,7 +84,10 @@ export function App({ initial }: { initial: SettingsValue }) {
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [enabled, state]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setSketchDimensionsHidden(false);
+      return;
+    }
     let cancelled = false;
     let timer: number;
     async function refresh() {
@@ -92,8 +95,9 @@ export function App({ initial }: { initial: SettingsValue }) {
       setDocumentPage(documentPage);
       const next = documentPage ? await readPage("state") : EMPTY_STATE;
       if (cancelled) return;
-      if (next.toolbarType === "Sketch")
-        setSketchDimensionsHidden(settings.sketchDimensionsHidden);
+      setSketchDimensionsHidden(
+        next.toolbarType === "Sketch" && settings.sketchDimensionsHidden,
+      );
       setState((previous) =>
         JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
       );

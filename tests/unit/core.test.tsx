@@ -468,16 +468,27 @@ describe("page adapter", () => {
     expect(getShortcutHandler).toHaveBeenCalledWith("topView");
     expect(handler).toHaveBeenCalledWith("topView");
   });
-  it("hides and shows only native dimension elements", () => {
+  it("preserves native dimension visibility for each sketch", () => {
+    document.body.innerHTML =
+      '<div id="feature-dialog" feature-type="newSketch"><os-parameter-list-view></os-parameter-list-view></div>';
+    window.angular = {
+      element: () => ({ data: () => ({ featureModel: { featureId: "sketch-1" } }) }),
+    };
     class Dimension {
-      hide = vi.fn();
-      show = vi.fn();
+      constructor(public featureId = "sketch-1", public visible = true) {}
+      getFeatureId = () => this.featureId;
+      isVisibleToUser = () => this.visible;
+      hide = vi.fn(() => { this.visible = false; });
+      show = vi.fn(() => { this.visible = true; });
     }
     const first = new Dimension();
     const second = new Dimension();
+    const inactive = new Dimension("sketch-2", false);
+    const hidden = new Dimension("sketch-1", false);
     const firstShow = first.show;
+    const secondHide = second.hide;
     const draw = vi.fn();
-    const elements: Record<string, unknown> = { first, ignored: {}, second };
+    const elements: Record<string, unknown> = { first, second, inactive, hidden, ignored: {} };
     const addUIElement = vi.fn((element: unknown) => {
       elements.added = element;
     });
@@ -494,19 +505,26 @@ describe("page adapter", () => {
         },
       },
     };
+    expect(setSketchDimensionsHidden(false)).toBe(0);
     expect(setSketchDimensionsHidden(true)).toBe(2);
-    expect(first.hide).toHaveBeenCalledOnce();
-    expect(second.hide).toHaveBeenCalledOnce();
+    expect(first.visible).toBe(false);
+    expect(secondHide).toHaveBeenCalledOnce();
     expect(draw).toHaveBeenCalledOnce();
+    second.hide();
     first.show();
     expect(firstShow).not.toHaveBeenCalled();
-    const added = new Dimension();
+    const added = new Dimension("");
     viewer.addUIElement(added);
     expect(addUIElement).toHaveBeenCalledWith(added);
-    expect(added.hide).toHaveBeenCalledOnce();
-    expect(setSketchDimensionsHidden(false)).toBe(3);
+    added.featureId = "sketch-1";
+    added.show();
+    expect(added.visible).toBe(false);
+    expect(setSketchDimensionsHidden(false)).toBe(2);
     expect(first.show).toHaveBeenCalledOnce();
-    expect(second.show).toHaveBeenCalledOnce();
+    expect(second.show).not.toHaveBeenCalled();
+    expect(inactive.show).not.toHaveBeenCalled();
+    expect(inactive.hide).not.toHaveBeenCalled();
+    expect(hidden.show).not.toHaveBeenCalled();
     expect(added.show).toHaveBeenCalledOnce();
     const restored = new Dimension();
     viewer.addUIElement(restored);

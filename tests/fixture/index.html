@@ -79,6 +79,7 @@
     </div>
     <span class="sketch-dimension">10 mm</span>
     <span class="sketch-dimension">20 mm</span>
+    <span class="sketch-dimension" id="second-sketch-dimension" hidden>40 mm</span>
     <script>
       const initial = window.fixtureMode || "Sketch";
       const handlers = new Map();
@@ -92,8 +93,15 @@
         sketchRow.setAttribute("feature-type", "newSketch");
       }
       class FixtureDimension {
-        constructor(element) {
+        constructor(element, featureId) {
           this.element = element;
+          this.featureId = featureId;
+        }
+        getFeatureId() {
+          return this.featureId;
+        }
+        isVisibleToUser() {
+          return !this.element.hidden;
         }
         hide() {
           this.element.hidden = true;
@@ -104,7 +112,10 @@
       }
       window.fixtureDimensions = Array.from(
         document.querySelectorAll(".sketch-dimension"),
-        (element) => new FixtureDimension(element),
+        (element) => new FixtureDimension(
+          element,
+          element.id === "second-sketch-dimension" ? "sketch-2" : "sketch-1",
+        ),
       );
       window.fixtureViewer = {
         getUiElements: () => ({ ...window.fixtureDimensions }),
@@ -116,15 +127,23 @@
         element.className = "sketch-dimension";
         element.textContent = "30 mm";
         document.body.append(element);
-        const dimension = new FixtureDimension(element);
+        const dimension = new FixtureDimension(element, "sketch-1");
         window.fixtureViewer.addUIElement(dimension);
         return element.hidden;
       };
       window.showDimensions = () => {
-        window.fixtureDimensions.forEach((dimension) => dimension.show());
-        return window.fixtureDimensions.some(
-          (dimension) => !dimension.element.hidden,
+        const active = window.fixtureDimensions.filter(
+          (dimension) => dimension.getFeatureId() === window.fixtureLiveSketch.featureId,
         );
+        active.forEach((dimension) => dimension.show());
+        return active.some((dimension) => dimension.isVisibleToUser());
+      };
+      window.editSecondSketch = () => {
+        window.fixtureLiveSketch.featureId = "sketch-2";
+        window.fixtureDimensions.forEach((dimension) => {
+          if (dimension.getFeatureId() === "sketch-2") dimension.show();
+          else dimension.hide();
+        });
       };
       window.btTs = {
         graphics: {
