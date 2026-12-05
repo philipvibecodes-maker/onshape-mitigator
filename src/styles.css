@@ -9,6 +9,19 @@
 * {
   box-sizing: border-box;
 }
+#mitigator-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 2147483647;
+  max-width: calc(100vw - 16px);
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #182231;
+  color: white;
+  font: 12px system-ui;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 button,
 input,
 select {

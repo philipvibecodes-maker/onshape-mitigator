@@ -1,24 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import labels from "../adapter/tool-labels.json";
 export function Tooltips() {
+  const tooltipRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const tooltip = document.createElement("div");
-    tooltip.id = "mitigator-tooltip";
-    tooltip.role = "tooltip";
-    Object.assign(tooltip.style, {
-      position: "fixed",
-      padding: "4px 8px",
-      background: "#182231",
-      color: "white",
-      borderRadius: "5px",
-      font: "12px system-ui",
-      pointerEvents: "none",
-      zIndex: "2147483647",
-      maxWidth: "calc(100vw - 16px)",
-      overflowWrap: "anywhere",
-      display: "none",
-    });
-    document.body.append(tooltip);
+    const tooltip = tooltipRef.current;
+    if (!tooltip) return;
     let active: HTMLElement | null = null;
     const hide = () => {
       tooltip.style.display = "none";
@@ -82,7 +68,6 @@ export function Tooltips() {
     window.addEventListener("scroll", hide, true);
     return () => {
       observer.disconnect();
-      tooltip.remove();
       document.removeEventListener("mouseover", show);
       document.removeEventListener("mouseout", out);
       document.removeEventListener("focusin", show);
@@ -92,5 +77,5 @@ export function Tooltips() {
       window.removeEventListener("scroll", hide, true);
     };
   }, []);
-  return null;
+  return <div ref={tooltipRef} id="mitigator-tooltip" role="tooltip" />;
 }
