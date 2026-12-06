@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 export type ContextCopyMode = "topology" | "detailed";
+export type ContextCopy = { markdown: string; warning: string | null };
 
 export type OnshapeDocumentIds = {
   documentId: string | null;
@@ -1114,8 +1115,43 @@ export function formatContextAsMarkdown(
     : formatDocumentContext(snapshot);
 }
 
-export function showToast(message: string): void {
+function getContextCopyWarning(snapshot: AiContextSnapshot): string | null {
+  if (snapshot.scope === "sketch") {
+    return snapshot.sketch.definition === null
+      ? "Partial context copied. Could not retrieve the active sketch definition."
+      : null;
+  }
+  if (snapshot.scope === "document") {
+    const missing = [];
+    if (snapshot.model.features === null) missing.push("feature");
+    if (snapshot.model.variables === null) missing.push("variable");
+    return missing.length
+      ? `Partial context copied. Could not retrieve native ${missing.join(" and ")} definitions.`
+      : null;
+  }
+  const { features, variables, warnings } = snapshot.topology;
+  return variables === null || warnings.length > 0 || features.some(
+    (feature) => !feature.suppressed && feature.featureType !== "newSketch" &&
+      feature.warnings.length > 0,
+  )
+    ? "Context copied with a collection warning. Some topology or variable data may be missing."
+    : null;
+}
+
+export async function collectContextCopy(
+  mode: ContextCopyMode,
+  opts?: CollectionOptions,
+): Promise<ContextCopy> {
+  const snapshot = await collectContext(mode, opts);
+  return {
+    markdown: formatContextAsMarkdown(snapshot, { mode }),
+    warning: getContextCopyWarning(snapshot),
+  };
+}
+
+export function showToast(message: string, warning = false): void {
   const toast = document.createElement("div");
+  toast.setAttribute("role", warning ? "alert" : "status");
   toast.textContent = message;
   Object.assign(toast.style, {
     position: "fixed",
@@ -1140,7 +1176,7 @@ export function showToast(message: string): void {
   window.setTimeout(() => {
     toast.style.opacity = "0";
     window.setTimeout(() => toast.remove(), 200);
-  }, 2200);
+  }, warning ? 6500 : 2200);
 }
 
 export async function writeClipboard(text: string): Promise<boolean> {
@@ -1190,25 +1226,25 @@ export async function copyAiContextToClipboard(
   opts?: CollectionOptions & { mode?: ContextCopyMode },
 ): Promise<boolean> {
   const mode = opts?.mode ?? "topology";
-  const [snapshot, chatbotUrl, openAfterCopy] = await Promise.all([
-    collectContext(mode, opts),
+  const [{ markdown, warning }, chatbotUrl, openAfterCopy] = await Promise.all([
+    collectContextCopy(mode, opts),
     getStorageItem("aiChatbotUrl"),
     getStorageItem("aiOpenAfterCopy"),
   ]);
 
-  const markdown = formatContextAsMarkdown(snapshot, { mode });
   const ok = await writeClipboard(markdown);
   showToast(
     ok
-      ? mode === "detailed"
+      ? warning ?? (mode === "detailed"
         ? "Native feature data copied"
-        : "Topology context copied"
+        : "Topology context copied")
       : mode === "detailed"
         ? "Could not copy native feature data"
         : "Could not copy topology context",
+    ok && warning !== null,
   );
 
-  if (ok && openAfterCopy && chatbotUrl) {
+  if (ok && !warning && openAfterCopy && chatbotUrl) {
     try {
       const url = new URL(buildChatbotUrl(chatbotUrl, markdown));
       if (url.protocol === "https:" || url.protocol === "http:")

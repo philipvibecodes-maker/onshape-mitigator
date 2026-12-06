@@ -17,9 +17,8 @@ import {
 import { isDocumentPage } from "./adapter/dom";
 import { matchesBinding } from "./shortcuts";
 import {
-  collectContext,
+  collectContextCopy,
   copyAiContextToClipboard,
-  formatContextAsMarkdown,
   showToast,
 } from "./aiContext";
 import { Tooltips } from "./components/Tooltips";
@@ -71,12 +70,10 @@ export function App({ initial }: { initial: SettingsValue }) {
             (message as { mode?: unknown }).mode === "detailed"
               ? "detailed"
               : "topology";
-          return collectContext(mode, {
+          return collectContextCopy(mode, {
             toolbarType: state.toolbarType,
             currentTool: state.currentTool,
-          }).then((snapshot) => ({
-            markdown: formatContextAsMarkdown(snapshot, { mode }),
-          }));
+          });
         }
       }
     };

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import browser from "webextension-polyfill";
 import { Menu } from "./components/Menu";
-import { buildChatbotUrl, writeClipboard } from "./aiContext";
+import { buildChatbotUrl, writeClipboard, type ContextCopy } from "./aiContext";
 import { loadSettings, saveSetting } from "./storage";
 import type { Settings } from "./types";
 import "./styles.css";
@@ -42,15 +42,15 @@ function Popup({ initial }: { initial: Settings }) {
       const reply = await browser.tabs.sendMessage(tabId, {
         type: "onshape-mitigator:document-context",
         mode,
-      }) as { markdown?: string } | undefined;
+      }) as ContextCopy | undefined;
       if (typeof reply?.markdown !== "string") throw new Error();
       if (!(await writeClipboard(reply.markdown))) throw new Error();
       setStatus(
-        mode === "detailed"
+        reply.warning ?? (mode === "detailed"
           ? "Native feature data copied"
-          : "Topology context copied",
+          : "Topology context copied"),
       );
-      if (settings.aiOpenAfterCopy && settings.aiChatbotUrl) {
+      if (!reply.warning && settings.aiOpenAfterCopy && settings.aiChatbotUrl) {
         const url = new URL(buildChatbotUrl(settings.aiChatbotUrl, reply.markdown));
         if (url.protocol === "http:" || url.protocol === "https:")
           await browser.tabs.create({ url: url.href });

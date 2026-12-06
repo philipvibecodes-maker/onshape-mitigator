@@ -235,17 +235,41 @@ function serializeSketchMessage(
   const typeName = messageName?.match(/(?:^|\.)G(BT[A-Za-z0-9]+)$/)?.[1];
   return typeName ? { typeName, message: fields } : fields;
 }
-function getActiveSketchModel() {
-  const parameterList = document.querySelector(
-    '#feature-dialog[feature-type="newSketch"] os-parameter-list-view',
-  );
-  if (!parameterList) return undefined;
+type SketchModel = { featureId?: unknown; getFeature?: () => unknown };
+
+function getActiveSketchModel(): SketchModel | undefined {
+  const dialog = document.querySelector('#feature-dialog[feature-type="newSketch"]');
+  if (!dialog || !window.angular) return undefined;
   try {
-    const controller = window.angular?.element(parameterList).data?.(
+    const componentHost = dialog.querySelector("osx-parameter-list-view");
+    if (componentHost) {
+      // The AngularJS controller is a placeholder for the modern Angular component.
+      // Its node injector identifies the component slot without a fixed view index.
+      const injector = window.angular.element(componentHost).data?.(
+        "$$$angularInjectorController",
+      ) as {
+        _tNode?: { directiveStart: number; directiveEnd: number; componentOffset: number };
+        _lView?: unknown[];
+      } | undefined;
+      if (!injector?._tNode || !Array.isArray(injector._lView)) return undefined;
+      const { directiveStart, directiveEnd, componentOffset } = injector._tNode;
+      const componentIndex = directiveStart + componentOffset;
+      if (
+        ![directiveStart, directiveEnd, componentOffset].every(Number.isInteger) ||
+        directiveStart < 0 || componentOffset < 0 || componentIndex >= directiveEnd
+      ) return undefined;
+      const component = injector._lView[componentIndex] as
+        | { featureModel?: () => SketchModel | undefined }
+        | undefined;
+      return typeof component?.featureModel === "function"
+        ? component.featureModel()
+        : undefined;
+    }
+    const parameterList = dialog.querySelector("os-parameter-list-view");
+    if (!parameterList) return undefined;
+    const controller = window.angular.element(parameterList).data?.(
       "$osParameterListViewController",
-    ) as
-      | { featureModel?: { featureId?: unknown; getFeature?: () => unknown } }
-      | undefined;
+    ) as { featureModel?: SketchModel } | undefined;
     return controller?.featureModel;
   } catch {
     return undefined;

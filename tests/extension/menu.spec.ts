@@ -119,6 +119,23 @@ test("anchored popup, fullscreen fallback, migration and persistent cross-tab di
     await expect(filter).not.toHaveValue(/"typeName"/);
     await expect(filter).not.toHaveValue(/"message"/);
     await filter.fill("");
+    await first.locator("#feature-dialog os-parameter-list-view").evaluate((element) => {
+      const placeholder = document.createElement("template");
+      placeholder.id = "parameter-list-placeholder";
+      element.replaceWith(placeholder);
+      placeholder.content.append(element);
+    });
+    popup = await icon(first);
+    await popup.getByRole("button", { name: "Copy topology context", exact: true }).click();
+    await expect(popup.getByRole("status")).toHaveText(
+      "Partial context copied. Could not retrieve the active sketch definition.",
+    );
+    await popup.getByRole("button", { name: "Hide menu", exact: true }).click();
+    await expect.poll(() => popup.isClosed()).toBe(true);
+    await first.locator("#parameter-list-placeholder").evaluate((element) => {
+      const placeholder = element as HTMLTemplateElement;
+      placeholder.replaceWith(placeholder.content);
+    });
     popup = await icon(first);
     await expect(popup.getByRole("region", { name: "Onshape Mitigator menu" })).toHaveCSS("font-size", "14px");
     await popup.getByRole("region", { name: "Onshape Mitigator menu" }).screenshot({
