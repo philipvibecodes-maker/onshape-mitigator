@@ -391,9 +391,22 @@
       };
       window.angular = {
         element: (node) => ({
-          data: (key) => node.tagName === "OS-PARAMETER-LIST-VIEW" && key === "$osParameterListViewController"
-            ? { featureModel: { featureId: window.fixtureLiveSketch.featureId, getFeature: () => window.fixtureLiveSketch } }
-            : undefined,
+          data: (key) => {
+            const featureModel = {
+              featureId: window.fixtureLiveSketch.featureId,
+              getFeature: () => window.fixtureLiveSketch,
+            };
+            if (node.localName === "os-parameter-list-view" &&
+                key === "$osParameterListViewController") return { featureModel };
+            if (node.localName === "osx-parameter-list-view" &&
+                key === "$$$angularInjectorController") {
+              return {
+                _tNode: { directiveStart: 1, directiveEnd: 3, componentOffset: 1 },
+                _lView: [null, {}, { featureModel: () => featureModel }],
+              };
+            }
+            return undefined;
+          },
           injector: () =>
             window.services
               ? {

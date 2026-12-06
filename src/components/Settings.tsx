@@ -221,7 +221,8 @@ export function Settings({
           <small>
             Context is collected only when you choose Copy topology context, Copy native feature
             data, or the context shortcut. Opening a chatbot with {"{context}"}
-            shares that context with the configured website.
+            shares that context with the configured website. If collection has a warning,
+            the chatbot stays closed so you can review it.
           </small>
           {error && (
             <p role="alert" className="error">

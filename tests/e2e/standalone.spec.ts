@@ -580,8 +580,11 @@ test("detailed sketch copying translates constraints and ordinary copying keeps 
   expect(await page.evaluate(() => (window as any).featureScriptReads)).toBe(0);
 });
 
-test("sketch copying uses geometry from the open editor", async ({ page }) => {
+test("sketch copying uses geometry from the open osx editor", async ({ page }) => {
   await openFixture(page);
+  await page.locator("#feature-dialog os-parameter-list-view").evaluate((node) => {
+    node.replaceWith(document.createElement("osx-parameter-list-view"));
+  });
   await page.evaluate(() => {
     (window as any).fixtureLiveSketch.entities = [{
       entityId: "fresh-entity",
@@ -619,6 +622,10 @@ test("sketch copying reports unavailable when the live editor cannot be read", a
   await page.getByRole("button", { name: "Copy topology context", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).copied.length)).toBe(1);
   const copied = await page.evaluate(() => (window as any).copied[0]);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Partial context copied. Could not retrieve the active sketch definition.",
+  );
+  expect(await page.evaluate(() => (window as any).opened.length)).toBe(0);
   expect(copied).toContain("Active sketch definition unavailable.");
   expect(copied).not.toContain("COINCIDENT");
 });
